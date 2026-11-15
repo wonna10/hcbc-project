@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GreyOut</string>
+    <string name="service_label">GreyOut screen-time fade</string>
+    <string name="service_description">Health campaign demo. Detects when a short-video / social app (e.g. TikTok) is in the foreground and slowly drains the colour from the screen the longer you scroll. Colour returns when you take a break.</string>
+</resources>
