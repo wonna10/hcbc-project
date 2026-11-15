@@ -45,6 +45,7 @@ class GreyOutService : AccessibilityService() {
     @Volatile var previewLevel: Float? = null
 
     private var lastPersist = 0L
+    private var ticks = 0
 
     private val tick = object : Runnable {
         override fun run() {
@@ -64,7 +65,17 @@ class GreyOutService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val pkg = event.packageName?.toString() ?: return
+        refreshForeground(event.packageName?.toString())
+    }
+
+    /**
+     * Works out which app is really in front. Events can arrive late or out of order (for
+     * example the launcher reporting after another app has already opened), so ask Android
+     * for the active window and only fall back to the event's package if that fails.
+     */
+    private fun refreshForeground(eventPackage: String? = null) {
+        val active = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+        val pkg = active ?: eventPackage ?: return
         if (pkg in IGNORED || isKeyboard(pkg)) return
         foregroundPackage = pkg
     }
@@ -90,6 +101,9 @@ class GreyOutService : AccessibilityService() {
         power.isInteractive && foregroundPackage in Prefs.targets(this)
 
     private fun step(dt: Float) {
+        // Safety net: re-check the active window about once a second.
+        if (++ticks % 4 == 0) refreshForeground()
+
         val enabled = Prefs.enabled(this)
         val fade = Prefs.fadeSeconds(this).coerceAtLeast(5).toFloat()
         val inTarget = enabled && isInTargetApp()

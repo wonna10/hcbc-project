@@ -137,7 +137,7 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean(Prefs.KEY_ENABLED, on).apply() }
         })
         col.addView(Switch(this).apply {
-            text = "Show colour badge on screen"
+            text = "Show progress message at top of screen"
             textSize = 15f
             isChecked = Prefs.showBadge(this@MainActivity)
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean(Prefs.KEY_SHOW_BADGE, on).apply() }
@@ -185,8 +185,12 @@ class MainActivity : Activity() {
         // Preview
         col.addView(section("Presenter preview"))
         col.addView(text(
-            "Drag to show the effect at any level without opening TikTok. Let go to return to normal.",
+            "Drag to drain the colour from this picture (and the whole screen) without opening " +
+                "TikTok. Let go to return to normal.",
             13f, color = "#777777"))
+        col.addView(ColourfulView(this), LinearLayout.LayoutParams(MATCH_PARENT, dp(200)).apply {
+            topMargin = dp(12)
+        })
         col.addView(SeekBar(this).apply {
             max = 100
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
