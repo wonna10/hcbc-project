@@ -7,13 +7,31 @@ your phone screen. Leave the app and the colour comes back.
 |---|---|---|---|
 | ![75%](docs/fade-1-75pct.png) | ![48%](docs/fade-2-48pct.png) | ![grey](docs/fade-3-grey.png) | ![returning](docs/fade-4-returning.png) |
 
+## Effects
+
+All three effects build up together over the same time, and each has its own on/off switch
+in the app.
+
+| Effect | What happens | How | Needs |
+|---|---|---|---|
+| 🎨 Colour fades | The screen drains to black and white | See "The fade" below | Any phone (root for a true smooth fade) |
+| 🔇 Sound fades | Audio gets muffled, then quiet | `SoundEffects.kt`: a `DynamicsProcessing` effect on the global audio mix cuts the high frequencies, then lowers the gain. Falls back to turning the media volume down if the device refuses | Android 9+ |
+| 🐢 Feed slows down | The app looks choppy (about 3 frames a second, slowing to 1) and slowly blurs | `FeedSlowdown.kt`: takes a picture of the app's window a few times a second and shows that still, blurred, over the live app. Touches pass through, so scrolling works but looks laggy | Android 14+ |
+
+| About 50% | 100% |
+|---|---|
+| ![50%](docs/effects-50pct.png) | ![100%](docs/effects-100pct.png) |
+
+Android limits window screenshots to about 3 a second, so that is the fastest "choppy" rate
+(not 5 fps). Apps that block screenshots (banking apps, DRM video) can't be slowed this way.
+
 ## How it works
 
 | Piece | File | What it does |
 |---|---|---|
-| App detection | `GreyOutService.kt` | An accessibility service that hears every "window changed" event and knows which app is in front. Every 250 ms it adds time while a target app is open (and the screen is on). The time drains back at 2× speed when you leave. |
+| App detection | `GreyOutService.kt` | An accessibility service that hears every "window changed" event and knows which app is in front. Every 250 ms it adds time while a target app is open (and the screen is on). The time drains back at 5× speed when you leave. |
 | Fade effect | `ScreenEffects.kt` | Turns the 0 to 100% level into something visible (see below). |
-| Control panel | `MainActivity.kt` | Setup status, the fade duration, the target apps, a reset button and a presenter preview slider. |
+| Control panel | `MainActivity.kt` | Setup status, a switch for each effect, the duration, the target apps, a reset button and a presenter preview slider. |
 
 **The fade, in three steps:**
 1. **0–99%:** a grey "wash" overlay above every app (`TYPE_ACCESSIBILITY_OVERLAY`, which doesn't block touches) gets steadily stronger, so colours look faded and drained.
@@ -88,7 +106,7 @@ adb emu screenrecord screenshot ~/Desktop/
 
 - Set **"Time in app until fully grey"** to 15–60 s for a live demo (it goes up to 60 min for real use).
 - Open TikTok and scroll. The badge counts down "Colour left: X%".
-- Go back home and the colour returns at 2× speed.
+- Go back home and the colour returns at 5× speed.
 - **Presenter preview slider:** drag it to show any greyness level instantly, without opening TikTok.
 - **On an emulator** with no TikTok: tick *Chrome* as a target app.
 

@@ -11,6 +11,9 @@ object Prefs {
     const val KEY_FADE_SECONDS = "fade_seconds"
     const val KEY_TARGETS = "targets"
     const val KEY_SHOW_BADGE = "show_badge"
+    const val KEY_FX_COLOUR = "fx_colour"
+    const val KEY_FX_SOUND = "fx_sound"
+    const val KEY_FX_FEED = "fx_feed"
     const val KEY_USED_SECONDS = "used_seconds"
 
     /** Apps the user can pick from (label to package). */
@@ -42,6 +45,9 @@ object Prefs {
     fun targets(ctx: Context): Set<String> =
         of(ctx).getStringSet(KEY_TARGETS, DEFAULT_TARGETS) ?: DEFAULT_TARGETS
     fun showBadge(ctx: Context) = of(ctx).getBoolean(KEY_SHOW_BADGE, true)
+    fun fxColour(ctx: Context) = of(ctx).getBoolean(KEY_FX_COLOUR, true)
+    fun fxSound(ctx: Context) = of(ctx).getBoolean(KEY_FX_SOUND, true)
+    fun fxFeed(ctx: Context) = of(ctx).getBoolean(KEY_FX_FEED, true)
 
     fun formatSeconds(s: Int): String = when {
         s < 60 -> "${s}s"

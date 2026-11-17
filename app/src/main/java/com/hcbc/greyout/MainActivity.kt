@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private lateinit var adbBox: TextView
     private lateinit var rootStatus: TextView
     private lateinit var liveStatus: TextView
+    private lateinit var effectStatus: TextView
     private lateinit var meter: View
     private lateinit var meterFill: View
 
@@ -129,6 +130,25 @@ class MainActivity : Activity() {
         col.addView(rootStatus, lp(top = 12))
 
         // Behaviour
+        col.addView(section("Effects"))
+        col.addView(text(
+            "All effects build up together over the same time. Switch any of them off.",
+            13f, color = "#777777"))
+        fun effectSwitch(label: String, key: String, on: Boolean) = Switch(this).apply {
+            text = label
+            textSize = 15f
+            isChecked = on
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
+        }
+        col.addView(effectSwitch("🎨 Colour fades to grey",
+            Prefs.KEY_FX_COLOUR, Prefs.fxColour(this)), lp(top = 8))
+        col.addView(effectSwitch("🔇 Sound gets muffled, then quiet",
+            Prefs.KEY_FX_SOUND, Prefs.fxSound(this)), lp(top = 8))
+        col.addView(effectSwitch("🐢 Feed gets choppy and blurry",
+            Prefs.KEY_FX_FEED, Prefs.fxFeed(this)), lp(top = 8))
+        effectStatus = text("", 13f, color = "#777777")
+        col.addView(effectStatus, lp(top = 8))
+
         col.addView(section("Behaviour"))
         col.addView(Switch(this).apply {
             text = "Enabled"
@@ -148,7 +168,7 @@ class MainActivity : Activity() {
         val choices = Prefs.FADE_CHOICES
         val current = choices.indexOfFirst { it >= Prefs.fadeSeconds(this) }.coerceAtLeast(0)
         fun setFadeLabel(i: Int) {
-            fadeLabel.text = "Time in app until fully grey: ${Prefs.formatSeconds(choices[i])}"
+            fadeLabel.text = "Time in app until full effect: ${Prefs.formatSeconds(choices[i])}"
         }
         setFadeLabel(current)
         col.addView(SeekBar(this).apply {
@@ -164,11 +184,11 @@ class MainActivity : Activity() {
             })
         })
         col.addView(text(
-            "Colour comes back ${GreyOutService.RECOVERY_SPEED.roundToInt()}× faster when you leave these apps.",
+            "Everything recovers ${GreyOutService.RECOVERY_SPEED.roundToInt()}× faster when you leave these apps.",
             13f, color = "#777777"))
 
         // Target apps
-        col.addView(section("Apps that drain colour"))
+        col.addView(section("Apps that trigger the effects"))
         val targets = Prefs.targets(this).toMutableSet()
         for ((label, pkg) in Prefs.KNOWN_APPS) {
             col.addView(CheckBox(this).apply {
@@ -185,8 +205,8 @@ class MainActivity : Activity() {
         // Preview
         col.addView(section("Presenter preview"))
         col.addView(text(
-            "Drag to drain the colour from this picture (and the whole screen) without opening " +
-                "TikTok. Let go to return to normal.",
+            "Drag to preview every effect that is switched on, without opening TikTok. " +
+                "Let go to return to normal.",
             13f, color = "#777777"))
         col.addView(ColourfulView(this), LinearLayout.LayoutParams(MATCH_PARENT, dp(200)).apply {
             topMargin = dp(12)
@@ -239,6 +259,15 @@ class MainActivity : Activity() {
                 "grayscale at 100%. For a true fade, run scripts/start-root-helper.sh."
         }
 
+        effectStatus.text = buildString {
+            if (!FeedSlowdown.supported) append("Choppy feed needs Android 14 or newer. ")
+            when (SoundEffects.method) {
+                "dsp" -> append("Sound: muffling all audio.")
+                "volume" -> append("Sound: this device only allows turning the media volume down (no muffle).")
+            }
+        }
+        effectStatus.visibility = if (effectStatus.text.isEmpty()) View.GONE else View.VISIBLE
+
         if (svc == null) {
             liveStatus.text = "Service not running"
             setMeter(0f)
@@ -248,7 +277,7 @@ class MainActivity : Activity() {
         val pct = (svc.level * 100).roundToInt()
         val fg = svc.foregroundPackage ?: "—"
         val where = if (svc.isInTargetApp()) "🔴 in a draining app" else "🟢 on a break"
-        liveStatus.text = "Grey: $pct%   ·   ${Prefs.formatSeconds(svc.usedSeconds.roundToInt())} / " +
+        liveStatus.text = "Level: $pct%   ·   ${Prefs.formatSeconds(svc.usedSeconds.roundToInt())} / " +
             "${Prefs.formatSeconds(fade)}\n$where   ($fg)"
         setMeter(svc.level)
     }

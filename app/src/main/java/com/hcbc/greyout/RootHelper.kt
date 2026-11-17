@@ -66,6 +66,12 @@ object RootHelper {
         activeClient = client
         log("app connected")
         try {
+            // Tell the app which method is in use. In per-app mode its own overlay is not
+            // desaturated by the system, so it has to grey its still pictures itself.
+            client.getOutputStream().apply {
+                write((if (perAppMode) "MODE per-app\n" else "MODE global\n").toByteArray())
+                flush()
+            }
             client.getInputStream().bufferedReader().forEachLine { line ->
                 val parts = line.trim().split(" ")
                 when (parts.getOrNull(0)) {

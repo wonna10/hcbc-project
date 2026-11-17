@@ -14,6 +14,10 @@ class RootBridge {
     @Volatile var connected = false
         private set
 
+    /** True when the helper desaturates app by app (emulator) instead of the whole display. */
+    @Volatile var perAppMode = false
+        private set
+
     private var socket: Socket? = null
     private var out: Writer? = null
     private var lastAttempt = 0L
@@ -28,6 +32,11 @@ class RootBridge {
             val s = Socket()
             s.connect(InetSocketAddress("127.0.0.1", RootHelper.PORT), 300)
             s.tcpNoDelay = true
+            // The helper greets with its mode ("MODE per-app" or "MODE global").
+            s.soTimeout = 1000
+            perAppMode = runCatching {
+                s.getInputStream().bufferedReader().readLine() == "MODE per-app"
+            }.getOrDefault(false)
             socket = s
             out = OutputStreamWriter(s.getOutputStream())
             connected = true

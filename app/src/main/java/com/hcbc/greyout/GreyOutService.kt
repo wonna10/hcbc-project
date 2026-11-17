@@ -17,7 +17,7 @@ class GreyOutService : AccessibilityService() {
 
     companion object {
         /** How much faster colour returns than it drains. */
-        const val RECOVERY_SPEED = 2f
+        const val RECOVERY_SPEED = 5f
         private const val TICK_MS = 250L
 
         /** Packages whose windows should not count as "you switched apps". */
@@ -32,6 +32,7 @@ class GreyOutService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var effects: ScreenEffects
+    private lateinit var sound: SoundEffects
     private lateinit var power: PowerManager
 
     var foregroundPackage: String? = null
@@ -59,6 +60,7 @@ class GreyOutService : AccessibilityService() {
         instance = this
         power = getSystemService(Context.POWER_SERVICE) as PowerManager
         effects = ScreenEffects(this)
+        sound = SoundEffects(this)
         usedSeconds = Prefs.of(this).getFloat(Prefs.KEY_USED_SECONDS, 0f)
         handler.post(tick)
     }
@@ -116,7 +118,16 @@ class GreyOutService : AccessibilityService() {
         if (usedSeconds > fade) usedSeconds = fade // if the fade time was shortened
 
         level = previewLevel ?: if (enabled) usedSeconds / fade else 0f
-        effects.apply(level, Prefs.showBadge(this), inTarget, foregroundPackage)
+        // Every effect follows the same level; each one can be switched off on its own.
+        effects.apply(
+            colourLevel = if (Prefs.fxColour(this)) level else 0f,
+            feedLevel = if (Prefs.fxFeed(this)) level else 0f,
+            progress = level,
+            showBadge = Prefs.showBadge(this),
+            inTargetApp = inTarget,
+            foreground = foregroundPackage,
+        )
+        sound.setLevel(if (Prefs.fxSound(this)) level else 0f)
         persist()
     }
 
@@ -137,6 +148,7 @@ class GreyOutService : AccessibilityService() {
         handler.removeCallbacks(tick)
         persist(force = true)
         effects.release()
+        sound.release()
         instance = null
     }
 }

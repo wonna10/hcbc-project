@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -65,6 +66,7 @@ class ScreenEffects(private val service: AccessibilityService) {
     private var root: FrameLayout? = null
     private lateinit var wash: View
     private lateinit var badge: TextView
+    private var feed: FeedSlowdown? = null
 
     private val bridge = RootBridge()
     @Volatile private var lastSaturation = 1f
@@ -82,9 +84,25 @@ class ScreenEffects(private val service: AccessibilityService) {
         shell.execute { hasRoot = checkRoot() }
     }
 
-    fun apply(level: Float, showBadge: Boolean, inTargetApp: Boolean, foreground: String?) {
-        val l = level.coerceIn(0f, 1f)
+    /**
+     * [colourLevel] and [feedLevel] are 0 when that effect is switched off. [progress] is the
+     * overall level and only drives the message at the top of the screen.
+     */
+    fun apply(
+        colourLevel: Float,
+        feedLevel: Float,
+        progress: Float,
+        showBadge: Boolean,
+        inTargetApp: Boolean,
+        foreground: String?,
+    ) {
+        val l = colourLevel.coerceIn(0f, 1f)
         ensureOverlay()
+        feed?.setLevel(feedLevel.coerceIn(0f, 1f))
+        // In the helper's per-app mode the system doesn't desaturate our overlay, so the
+        // still pictures must lose their colour here. Every other method greys the whole
+        // display, overlay included.
+        feed?.setSaturation(if (bridge.connected && bridge.perAppMode) 1f - l else 1f)
         val full = l >= 0.999f
 
         if (!bridge.connected) probeHelper()
@@ -114,13 +132,14 @@ class ScreenEffects(private val service: AccessibilityService) {
         if (full && !smoothFade) enableSystemGrayscale() else disableSystemGrayscale()
 
         // Badge
-        if (showBadge && l > 0.005f) {
+        val p = progress.coerceIn(0f, 1f)
+        if (showBadge && p > 0.005f) {
             badge.visibility = View.VISIBLE
-            val colourLeft = ((1f - l) * 100).roundToInt()
+            val left = ((1f - p) * 100).roundToInt()
             badge.text = when {
-                full -> "Your screen is grey. Time for a break? 🌿"
-                inTargetApp -> "🎨 Colour left: $colourLeft%"
-                else -> "🌈 Colour returning… $colourLeft%"
+                p >= 0.999f -> "Time for a break? 🌿"
+                inTargetApp -> "⏳ Draining… $left% left"
+                else -> "🌈 Recovering… $left%"
             }
         } else {
             badge.visibility = View.GONE
@@ -129,6 +148,8 @@ class ScreenEffects(private val service: AccessibilityService) {
     }
 
     fun release() {
+        feed?.stop()
+        feed = null
         root?.let { runCatching { wm.removeView(it) } }
         root = null
         setSaturation(1f, null, force = true)
@@ -160,7 +181,15 @@ class ScreenEffects(private val service: AccessibilityService) {
             }
             visibility = View.GONE
         }
+        // Lowest layer: the still pictures for the "feed slows down" effect.
+        val stills = ImageView(ctx).apply {
+            scaleType = ImageView.ScaleType.FIT_XY
+            visibility = View.GONE
+        }
+        feed = FeedSlowdown(service, stills)
         val frame = FrameLayout(ctx).apply {
+            addView(stills, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(wash, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(badge, FrameLayout.LayoutParams(

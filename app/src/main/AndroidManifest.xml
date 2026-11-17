@@ -10,6 +10,9 @@
     <!-- Only used to talk to the optional root helper on 127.0.0.1 (see RootHelper.kt). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- For the "sound fades" effect (an audio effect on the output mix). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
     <application
         android:allowBackup="false"
         android:icon="@android:drawable/ic_menu_view"
