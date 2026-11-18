@@ -34,7 +34,9 @@ class MainActivity : Activity() {
     private lateinit var a11yStatus: TextView
     private lateinit var a11yButton: Button
     private lateinit var secureStatus: TextView
-    private lateinit var adbBox: TextView
+    private lateinit var fullSteps: TextView
+    private lateinit var fullProgress: TextView
+    private lateinit var fullButton: Button
     private lateinit var rootStatus: TextView
     private lateinit var liveStatus: TextView
     private lateinit var effectStatus: TextView
@@ -114,18 +116,13 @@ class MainActivity : Activity() {
 
         secureStatus = text("", 15f)
         col.addView(secureStatus, lp(top = 12))
-        adbBox = text(adbCommand, 13f, color = "#FFFFFF").apply {
-            typeface = Typeface.MONOSPACE
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = rounded("#263238", 6)
-            setTextIsSelectable(true)
-            setOnClickListener {
-                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                    .setPrimaryClip(ClipData.newPlainText("adb", adbCommand))
-                toast("Copied")
-            }
-        }
-        col.addView(adbBox, lp(top = 4))
+        // One-time "full effects" setup, done on the phone itself (see AdbSetup).
+        fullSteps = text("", 14f, color = "#444444")
+        col.addView(fullSteps, lp(top = 6))
+        fullProgress = text("", 14f, bold = true, color = "#1B5E20")
+        col.addView(fullProgress, lp(top = 6))
+        fullButton = button("Start setup") { onFullSetupButton() }
+        col.addView(fullButton)
         rootStatus = text("", 13f, color = "#777777")
         col.addView(rootStatus, lp(top = 12))
 
@@ -184,7 +181,7 @@ class MainActivity : Activity() {
             })
         })
         col.addView(text(
-            "Everything recovers ${GreyOutService.RECOVERY_SPEED.roundToInt()}× faster when you leave these apps.",
+            "Everything recovers within ${GreyOutService.RECOVERY_SECONDS.roundToInt()} seconds of leaving these apps.",
             13f, color = "#777777"))
 
         // Target apps
@@ -244,19 +241,17 @@ class MainActivity : Activity() {
         a11yButton.visibility = if (on) View.GONE else View.VISIBLE
 
         val secure = ScreenEffects.canWriteSecureSettings(this)
-        secureStatus.text = if (secure) "✅ Full black & white mode allowed"
-        else "⚠️ To finish with full black & white, run this once from a computer (tap to copy):"
-        adbBox.visibility = if (secure) View.GONE else View.VISIBLE
+        refreshFullSetup(on, secure)
 
         rootStatus.text = when {
             !on -> ""
             ScreenEffects.helperConnected ->
-                "✅ Root helper connected: smooth, true colour-to-grey fade."
+                "✅ Helper connected: smooth, true colour-to-grey fade."
             ScreenEffects.hasRoot == true ->
                 "✅ Root (su) detected: smooth, true colour-to-grey fade."
             ScreenEffects.hasRoot == null -> "Checking for root…"
-            else -> "No root helper: colour fades with a grey wash, then switches to system " +
-                "grayscale at 100%. For a true fade, run scripts/start-root-helper.sh."
+            else -> "Until the setup above is done, colour fades with a grey wash. " +
+                "With a computer you can run scripts/start-helper.sh instead."
         }
 
         effectStatus.text = buildString {
@@ -280,6 +275,74 @@ class MainActivity : Activity() {
         liveStatus.text = "Level: $pct%   ·   ${Prefs.formatSeconds(svc.usedSeconds.roundToInt())} / " +
             "${Prefs.formatSeconds(fade)}\n$where   ($fg)"
         setMeter(svc.level)
+    }
+
+    /** The "full effects" block: what is done, what the tester should do next. */
+    private fun refreshFullSetup(serviceOn: Boolean, secure: Boolean) {
+        val ready = secure && ScreenEffects.smoothFade
+        val devOn = AdbSetup.developerOptionsOn(this)
+        val wifiDebugOn = AdbSetup.wirelessDebuggingOn(this)
+        val paired = AdbSetup.isPaired(this)
+        fun mark(done: Boolean) = if (done) "✅" else "▫️"
+
+        when {
+            ready -> {
+                secureStatus.text = "✅ Full effects ready: smooth fade to true black & white"
+                fullSteps.visibility = View.GONE
+                fullProgress.visibility = View.GONE
+                fullButton.visibility = View.GONE
+                return
+            }
+            !AdbSetup.supported -> {
+                secureStatus.text = "⚠️ Full effects need a computer on this Android version " +
+                    "(run scripts/start-helper.sh). The basic effects work without it."
+                fullSteps.visibility = View.GONE
+                fullProgress.visibility = View.GONE
+                fullButton.visibility = View.GONE
+                return
+            }
+        }
+
+        secureStatus.text = "⚠️ One-time setup for the full effects (about 2 minutes, no computer):"
+        fullSteps.visibility = View.VISIBLE
+        fullSteps.text =
+            "${mark(devOn)} 1. Turn on Developer options: Settings → About phone → Software " +
+            "information → tap “Build number” 7 times.\n" +
+            "${mark(wifiDebugOn)} 2. Connect to Wi-Fi. In Developer options, turn on " +
+            "“Wireless debugging”.\n" +
+            "${mark(paired)} 3. Tap “Wireless debugging”, then “Pair device with pairing code”. " +
+            "GreyOut reads the code and finishes by itself. Nothing to type."
+
+        val progress = AdbSetup.message
+        fullProgress.text = progress
+        fullProgress.visibility =
+            if (progress.isEmpty() || AdbSetup.state == AdbSetup.State.IDLE) View.GONE else View.VISIBLE
+
+        fullButton.visibility = View.VISIBLE
+        fullButton.isEnabled = serviceOn
+        fullButton.text = when {
+            !serviceOn -> "Turn on the accessibility service first"
+            paired -> "Retry connection"
+            !devOn -> "Start setup: open About phone"
+            else -> "Start setup: open Developer options"
+        }
+    }
+
+    private fun onFullSetupButton() {
+        if (AdbSetup.isPaired(this)) {
+            AdbSetup.ensureHelper(this, force = true)
+            return
+        }
+        // Watch for the pairing screen from now on, whichever Settings page comes first.
+        AdbSetup.arm()
+        val action = if (AdbSetup.developerOptionsOn(this))
+            Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+        else Settings.ACTION_DEVICE_INFO_SETTINGS
+        try {
+            startActivity(Intent(action))
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
     }
 
     private fun setMeter(level: Float) {

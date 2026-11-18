@@ -10,6 +10,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // libadb-android (on-device adb for the no-computer setup) is published on JitPack.
+        maven("https://jitpack.io")
     }
 }
 rootProject.name = "GreyOut"

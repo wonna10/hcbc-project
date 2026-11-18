@@ -7,18 +7,27 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 
 /**
  * Watches which app is in the foreground. While a target app (e.g. TikTok) is open it adds
  * up "scroll time" and pushes the screen towards grey. Outside those apps the time drains
- * back at [RECOVERY_SPEED] times the speed, so colour returns during a break.
+ * back in a fixed time ([RECOVERY_SECONDS] from fully drained), so everything returns
+ * quickly during a break however long the drain is set to.
  */
 class GreyOutService : AccessibilityService() {
 
     companion object {
-        /** How much faster colour returns than it drains. */
-        const val RECOVERY_SPEED = 5f
+        /**
+         * Seconds to recover from fully drained to normal. Fixed, so a 60-minute drain
+         * recovers as fast as a 15-second one.
+         */
+        const val RECOVERY_SECONDS = 10f
         private const val TICK_MS = 250L
+        /** Give a helper that is already running time to connect before starting another. */
+        private const val STARTUP_GRACE_TICKS = 32
+        private const val SETTINGS_PACKAGE = "com.android.settings"
+        private const val MAX_NODES = 400
 
         /** Packages whose windows should not count as "you switched apps". */
         private val IGNORED = setOf(
@@ -106,6 +115,11 @@ class GreyOutService : AccessibilityService() {
         // Safety net: re-check the active window about once a second.
         if (++ticks % 4 == 0) refreshForeground()
 
+        // No-computer setup: read the pairing code off the Wireless debugging screen, and
+        // keep the helper running (for example after a reboot) once this phone is paired.
+        if (ticks % 2 == 0 && AdbSetup.wantsPairingCode) readSettingsScreen()
+        if (ticks % 4 == 0 && ticks > STARTUP_GRACE_TICKS) AdbSetup.ensureHelper(this)
+
         val enabled = Prefs.enabled(this)
         val fade = Prefs.fadeSeconds(this).coerceAtLeast(5).toFloat()
         val inTarget = enabled && isInTargetApp()
@@ -113,7 +127,7 @@ class GreyOutService : AccessibilityService() {
         usedSeconds = if (inTarget) {
             (usedSeconds + dt).coerceAtMost(fade)
         } else {
-            (usedSeconds - dt * RECOVERY_SPEED).coerceAtLeast(0f)
+            (usedSeconds - dt * fade / RECOVERY_SECONDS).coerceAtLeast(0f)
         }
         if (usedSeconds > fade) usedSeconds = fade // if the fade time was shortened
 
@@ -136,6 +150,23 @@ class GreyOutService : AccessibilityService() {
         if (!force && now - lastPersist < 5000) return
         lastPersist = now
         Prefs.of(this).edit().putFloat(Prefs.KEY_USED_SECONDS, usedSeconds).apply()
+    }
+
+    /** Collects the visible text of the Settings window and hands it to [AdbSetup]. */
+    private fun readSettingsScreen() {
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
+        if (root.packageName?.toString() != SETTINGS_PACKAGE) return
+        val texts = ArrayList<String>()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < MAX_NODES) {
+            val node = queue.removeFirst()
+            visited++
+            node.text?.toString()?.takeIf { it.isNotBlank() }?.let { texts.add(it) }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        AdbSetup.onSettingsScreen(this, texts)
     }
 
     private fun isKeyboard(pkg: String): Boolean {

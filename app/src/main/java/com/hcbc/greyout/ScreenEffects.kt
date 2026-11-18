@@ -71,6 +71,7 @@ class ScreenEffects(private val service: AccessibilityService) {
     private val bridge = RootBridge()
     @Volatile private var lastSaturation = 1f
     private var lastForeground: String? = null
+    private var lastProbe = 0L
     /** Saved in prefs so we still undo it if the app is killed while the screen is grey. */
     private var weEnabledGrayscale = Prefs.of(service).getBoolean(KEY_WE_ENABLED, false)
         set(value) {
@@ -105,7 +106,7 @@ class ScreenEffects(private val service: AccessibilityService) {
         feed?.setSaturation(if (bridge.connected && bridge.perAppMode) 1f - l else 1f)
         val full = l >= 0.999f
 
-        if (!bridge.connected) probeHelper()
+        probeHelper()
 
         if (smoothFade) {
             // A true colour fade. The wash and the system grayscale aren't needed.
@@ -262,7 +263,11 @@ class ScreenEffects(private val service: AccessibilityService) {
     /** Looks for the root helper in the background (the bridge limits how often it tries). */
     private fun probeHelper() {
         if (shell.isShutdown) return
+        val now = System.currentTimeMillis()
+        if (now - lastProbe < 1000) return
+        lastProbe = now
         shell.execute {
+            bridge.checkAlive()
             if (!bridge.connected && bridge.ensureConnected()) {
                 lastSaturation = -1f // make the next tick send the current value
             }
